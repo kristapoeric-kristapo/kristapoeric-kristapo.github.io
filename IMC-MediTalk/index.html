@@ -17,11 +17,60 @@ function el(parent,tag,text='',cls=''){
 function btn(parent,text,fn,cls=''){const b=el(parent,'button',text,cls);b.onclick=fn;return b}
 function go(i){page=i;render();window.scrollTo(0,0)}
 lang.onchange=()=>{L=lang.selectedIndex+1;render()}
+
+window.clips={}
+const loading={}, statusBox=el(document.querySelector('header'),'section')
+statusBox.style='font-size:13px;margin-top:9px;color:white'
+statusBox.role='status'
+let player=null,seq=0,watch,spoken
+function stop(){
+ seq++;clearTimeout(watch)
+ if(player){player.pause();player=null}
+ window.speechSynthesis?.cancel();spoken=null
+}
+function prepare(i){
+ statusBox.textContent=window.clips[i]?'语音已就绪 · 点击问题旁的喇叭':'正在加载语音包，请稍候…'
+ if(window.clips[i]||loading[i])return
+ const script=document.createElement('script')
+ loading[i]=true
+ script.src='./voice'+i+'.js'
+ script.onload=script.onerror=()=>{
+  loading[i]=false
+  if(L===i)statusBox.textContent=window.clips[i]?'语音已就绪 · 点击问题旁的喇叭':'语音包未加载，点喇叭重试或使用系统浏览器'
+ }
+ document.head.append(script)
+}
 function speak(t){
- if(!window.speechSynthesis)return alert('请使用系统浏览器或直接读出外语问句')
- const u=new SpeechSynthesisUtterance(t);u.lang=['','en-US','ru-RU','ja-JP'][L]
- u.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))alert('无法播放，请检查设备语音包')}
- speechSynthesis.cancel();speechSynthesis.speak(u)
+ stop()
+ const id=seq,i=L,locale=['','en-US','ru-RU','ja-JP'][i]
+ const show=m=>{if(id===seq)statusBox.textContent=m}
+ const done=()=>show('播放结束 · 点击喇叭可重听')
+ const clip=window.clips[i]?.[t]
+ if(!clip&&loading[i]){show('正在加载，请在“语音已就绪”后再点一次');return}
+ let used=false
+ function backup(){
+  if(used||id!==seq)return
+  used=true;clearTimeout(watch)
+  if(player){player.pause();player=null}
+  const fail=()=>show('播放失败，请检查媒体音量，并用 Safari 或 Chrome 打开')
+  try{
+   const synth=window.speechSynthesis
+   const voice=synth?.getVoices().find(v=>v.lang.toLowerCase().split(/[-_]/)[0]===locale.slice(0,2))
+   if(!voice)return fail()
+   spoken=new SpeechSynthesisUtterance(t);spoken.lang=voice.lang;spoken.voice=voice
+   spoken.onerror=fail;spoken.onend=done
+   show('使用同语种系统声音');synth.speak(spoken)
+  }catch{fail()}
+ }
+ if(!clip){prepare(i);backup();return}
+ try{
+  const a=player=new Audio()
+  a.onplaying=()=>{if(id===seq&&!used){clearTimeout(watch);show('播放中 · 若无声请检查媒体音量和蓝牙耳机')}}
+  a.onended=done;a.onerror=backup
+  a.src='data:audio/mpeg;base64,'+clip
+  show('准备播放…');watch=setTimeout(backup,6000)
+  a.play()?.catch(backup)
+ }catch{backup()}
 }
 const unknown=['不确定','Unsure','Не знаю','不明'],blank=['未记录','Not recorded','Нет записи','未記録']
 function ask(f,prefix='',gate=false){
@@ -83,11 +132,11 @@ function group(i){
  }
 }
 function render(){
- window.speechSynthesis?.cancel();review=page===4
+ stop();prepare(L);review=page===4
  const nav=document.querySelector('nav'),foot=document.querySelector('footer')
  for(const e of [main,nav,foot])e.replaceChildren()
  ;['登记','主诉','一般','病史','摘要'].forEach((n,i)=>btn(nav,n,()=>go(i),i===page?'on':''))
- el(main,'aside','V0.4 试用 · 仅限虚构信息 · 刷新或关闭将清空回答。语音输入请使用手机键盘话筒。')
+ el(main,'aside','V0.4.1 试用 · 仅限虚构信息 · 刷新或关闭将清空回答。语音输入请使用手机键盘话筒。')
  if(review){
  el(main,'h2','IMC MediTalk · '+bi(['问诊摘要','Interview summary','Итоги опроса','問診概要']))
  el(main,'small','未经核实 · 保留填写原文 · 不自动翻译或诊断')
@@ -101,4 +150,4 @@ function render(){
  },'on')
 }
 render()
-</script></html>
+</script><div style="text-align:center;padding:0 15px 125px;font-size:12px;color:#537180">Speech: eSpeak NG · Japanese: HTS Voice Mei © 2009-2013 Nagoya Institute of Technology, MMDAgent Project · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> · Synthesized with Open JTalk</div></html>
